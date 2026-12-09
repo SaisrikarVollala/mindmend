@@ -85,7 +85,7 @@ def parse_args() -> argparse.Namespace:
     build_p.add_argument("--max-tokens", type=int, default=180)
     build_p.add_argument("--overlap-tokens", type=int, default=28)
     build_p.add_argument("--top-answers-parent", type=int, default=5)
-    build_p.add_argument("--top-answers-chunks", type=int, default=2)
+    build_p.add_argument("--top-answers-chunks", type=int, default=5)
 
     query_p = subparsers.add_parser("query", help="Query an existing ChromaDB parent-child store.")
     query_p.add_argument("query", type=str, help="Natural language search query.")

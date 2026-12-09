@@ -1,3 +1,5 @@
-chromadb>=1.0.0
-tqdm>=4.66.0
-pytest>=8.0.0
+# Direct dependencies only (pip will install transitive dependencies automatically)
+chromadb==1.5.9
+pandas==3.1.2
+tqdm==4.70.1
+pytest==9.2.0

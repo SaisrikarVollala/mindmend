@@ -21,7 +21,7 @@ class ChunkingConfig:
     chunk_max_tokens: int = 180
     chunk_overlap_tokens: int = 28
     top_n_answers_parent: int = 5
-    top_n_answers_chunks: int = 2
+    top_n_answers_chunks: int = 5
     min_body_chars: int = 20
     batch_size: int = 128
     parents_collection: str = "reddit_parents"
