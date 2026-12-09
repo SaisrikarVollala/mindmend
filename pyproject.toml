@@ -1,0 +1,9 @@
+[project]
+name = "mindmend-reddit-chunking"
+version = "0.1.0"
+description = "Parent-child chunking and FAISS retrieval for the MindMend Reddit corpus"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
