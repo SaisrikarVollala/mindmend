@@ -1,14 +1,10 @@
-"""CLI entry point for PDF->Markdown conversion, section chunking, and Gemini KG build."""
+"""Step 1: Convert medical PDFs into Markdown and store section chunks in ChromaDB.
 
-import argparse
-from pathlib import Path
-import sys
-
-# Ensure repository root is importable when invoked as `python scripts/run_books_kg.py`.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+Run from the project root:
+    python -m scripts.run_books_kg
+"""
 
 from medical_books.config import BookPipelineConfig
-from medical_books.kg_builder import KnowledgeGraphBuilder
 from medical_books.pdf_chunker import (
     BookChunk,
     chunk_markdown_file,
@@ -16,72 +12,35 @@ from medical_books.pdf_chunker import (
     index_book_chunks,
 )
 
-
-def _collect_chunks(md_paths: list[Path], config: BookPipelineConfig) -> list[BookChunk]:
-    chunks: list[BookChunk] = []
-    for md_path in md_paths:
-        chunks.extend(chunk_markdown_file(md_path, config))
-    return chunks
-
-
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Convert medical PDFs to Markdown, store section chunks, and build a Gemini KG."
-    )
-    parser.add_argument("--books-dir", type=Path, default=Path("downloads/medical_books"))
-    parser.add_argument("--markdown-dir", type=Path, default=Path("artifacts/medical_books_md"))
-    parser.add_argument("--chroma-dir", type=Path, default=Path("artifacts/medical_books_chromadb"))
-    parser.add_argument(
-        "--kg-output",
-        type=Path,
-        default=Path("artifacts/medical_kg/knowledge_graph.json"),
-    )
-    parser.add_argument("--chunk-size", type=int, default=1200)
-    parser.add_argument("--chunk-overlap", type=int, default=150)
-    parser.add_argument("--overwrite-md", action="store_true")
-    parser.add_argument(
-        "--skip-kg",
-        action="store_true",
-        help="Run PDF->Markdown and ChromaDB chunking only (skip Gemini KG extraction).",
-    )
-    parser.add_argument(
-        "--limit-kg-chunks",
-        type=int,
-        default=None,
-        help="Optional cap on chunks sent to Gemini for KG extraction.",
-    )
-    return parser.parse_args()
+OVERWRITE_MD = False
 
 
 def main() -> None:
-    args = parse_args()
-    config = BookPipelineConfig(
-        books_dir=args.books_dir,
-        markdown_dir=args.markdown_dir,
-        chroma_dir=args.chroma_dir,
-        kg_output_path=args.kg_output,
-        chunk_size=args.chunk_size,
-        chunk_overlap=args.chunk_overlap,
-    )
+    # Step 1: Load default settings (folders, chunk sizes, collection name).
+    config = BookPipelineConfig()
 
-    md_paths = convert_pdfs_to_markdown(
+    # Step 2: Convert every PDF in `downloads/medical_books/` into a `.md` file.
+    print(f"Step 1/3: Converting PDFs from {config.books_dir} -> {config.markdown_dir}")
+    markdown_files = convert_pdfs_to_markdown(
         books_dir=config.books_dir,
         markdown_dir=config.markdown_dir,
-        overwrite=args.overwrite_md,
+        overwrite=OVERWRITE_MD,
     )
-    chunks = _collect_chunks(md_paths, config)
-    total_indexed = index_book_chunks(chunks, config)
-    print(f"Converted {len(md_paths)} PDFs -> {len(chunks)} section chunks in ChromaDB ({total_indexed} total).")
 
-    if args.skip_kg:
-        return
+    # Step 3: Split each `.md` file by headings (#, ##, ###) into smaller chunks.
+    print(f"Step 2/3: Splitting {len(markdown_files)} Markdown files into section chunks...")
+    all_chunks: list[BookChunk] = []
+    for md_file in markdown_files:
+        file_chunks = chunk_markdown_file(md_file, config)
+        all_chunks.extend(file_chunks)
+        print(f"  - {md_file.name}: {len(file_chunks)} chunks")
 
-    builder = KnowledgeGraphBuilder(config=config)
-    graph = builder.build_graph(chunks, limit_chunks=args.limit_kg_chunks)
-    print(
-        f"Knowledge Graph saved to {config.kg_output_path} "
-        f"({graph.number_of_nodes()} nodes, {graph.number_of_edges()} edges)."
-    )
+    # Step 4: Save all chunks (with book & section metadata) into ChromaDB.
+    print(f"Step 3/3: Saving {len(all_chunks)} chunks to ChromaDB at {config.chroma_dir}...")
+    total_in_db = index_book_chunks(all_chunks, config)
+
+    print(f"Done! ChromaDB collection '{config.chroma_collection}' now has {total_in_db} chunks.")
+    print("Next step: run `python -m scripts.build_knowledge_graph` to build the Knowledge Graph.")
 
 
 if __name__ == "__main__":

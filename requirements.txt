@@ -1,6 +1,6 @@
-# Direct dependencies only (pip will install transitive dependencies automatically)
 chromadb==1.5.9
 google-genai
+httpx
 langchain-text-splitters
 networkx
 pandas==3.1.2
@@ -8,4 +8,5 @@ pydantic
 pymupdf4llm
 pytest==9.2.0
 python-dotenv
+tenacity
 tqdm==4.70.1
