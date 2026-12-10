@@ -1,41 +1,32 @@
-"""Ask a question using Reddit parent chunks, 2-hop Knowledge Graph, and Book chunks.
+"""Ask a question using Reddit parent chunks and 2-hop KG-cited Book chunks.
 
-Usage:
-    python scripts/ask.py "I can't stop checking my door locks every night, what helps?"
+Run from the project root:
+    python -m scripts.ask
 """
-
-import argparse
-from pathlib import Path
-import sys
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
 
 from rag.qa_pipeline import MindMendRAG
 
+QUERY = "I think i have attention deficincy."
+REDDIT_TOP_K = 3
+BOOK_TOP_K = 3
+KG_HOPS = 2
+
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Query MindMend RAG + Knowledge Graph.")
-    parser.add_argument("query", type=str, help="User question.")
-    parser.add_argument("--reddit-top-k", type=int, default=3)
-    parser.add_argument("--book-top-k", type=int, default=3)
-    parser.add_argument("--kg-hops", type=int, default=2)
-    args = parser.parse_args()
-
     pipeline = MindMendRAG()
     response = pipeline.answer(
-        query=args.query,
-        reddit_top_k=args.reddit_top_k,
-        book_top_k=args.book_top_k,
-        kg_hops=args.kg_hops,
+        query=QUERY,
+        reddit_top_k=REDDIT_TOP_K,
+        book_top_k=BOOK_TOP_K,
+        kg_hops=KG_HOPS,
     )
 
-    print("\n=== Summary ===")
+    print("\n=== Answer ===")
     print(response.answer)
 
-    print(f"\n=== Citations ({len(response.book_chunks)} book chunks, {len(response.kg_triples)} KG triples, {len(response.reddit_results)} Reddit threads) ===")
-    for c in response.book_chunks:
-        print(f"- [{c.chunk_id}] {c.book} > {c.section_path}")
+    print(f"\n=== Medical Citations ({len(response.book_chunks)} book chunks) ===")
+    for chunk in response.book_chunks:
+        print(f"- [{chunk.chunk_id}] {chunk.book} > {chunk.section_path}")
 
 
 if __name__ == "__main__":

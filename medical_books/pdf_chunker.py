@@ -1,4 +1,4 @@
-"""Convert medical PDFs to Markdown (PyMuPDF4LLM) and chunk by section structure."""
+"""Structure-aware Markdown section chunking and ChromaDB indexing for books."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,8 +8,6 @@ from langchain_text_splitters import (
     MarkdownHeaderTextSplitter,
     RecursiveCharacterTextSplitter,
 )
-import pymupdf4llm
-from tqdm import tqdm
 
 from medical_books.config import BookPipelineConfig
 
@@ -24,26 +22,6 @@ class BookChunk:
     section_path: str
     text: str
     metadata: dict[str, str]
-
-
-def convert_pdfs_to_markdown(
-    books_dir: Path,
-    markdown_dir: Path,
-    overwrite: bool = False,
-) -> list[Path]:
-    """Convert every PDF in ``books_dir`` into Markdown using ``pymupdf4llm``."""
-    markdown_dir.mkdir(parents=True, exist_ok=True)
-    pdf_paths = sorted(books_dir.glob("*.pdf"))
-    md_paths: list[Path] = []
-
-    for pdf_path in tqdm(pdf_paths, desc="Converting PDFs to Markdown", unit="book"):
-        out_path = markdown_dir / f"{pdf_path.stem}.md"
-        if overwrite or not out_path.exists():
-            md_text = pymupdf4llm.to_markdown(str(pdf_path))
-            out_path.write_text(md_text, encoding="utf-8")
-        md_paths.append(out_path)
-
-    return md_paths
 
 
 def chunk_markdown_file(
