@@ -73,3 +73,6 @@ dmypy.json
 .idea/
 .DS_Store
 Thumbs.db
+
+
+artifacts/

@@ -9,7 +9,7 @@ import chromadb
 from tqdm import tqdm
 
 from reddit_chunking.config import ChunkingConfig, CorpusSource
-from reddit_chunking.loader import iter_parent_threads
+from reddit_chunking.loader import load_parent_threads
 from reddit_chunking.models import AnswerRecord, ChildChunk, ParentThread
 from reddit_chunking.text_utils import (
     TokenCounter,
@@ -197,9 +197,10 @@ class ParentChildIndexer:
         chunk_batch: list[ChildChunk] = []
 
         for source in sources:
-            threads = iter_parent_threads(
+            threads = load_parent_threads(
                 source,
                 top_n_answers=self.config.top_n_answers_parent,
+                min_post_score=self.config.min_post_score,
                 min_body_chars=self.config.min_body_chars,
                 limit=limit_per_source,
             )

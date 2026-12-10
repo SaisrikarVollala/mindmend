@@ -1,6 +1,6 @@
 """Step 2: Build a cited Knowledge Graph from the medical book chunks in ChromaDB.
 
-Reads `.env` for LLM settings (`LLM_PROVIDER=gemini` or `LLM_PROVIDER=ollama`),
+Reads `.env` for Gemini settings (`GEMINI_API_KEY`, `GEMINI_MODEL`),
 retries failed API calls automatically, and saves checkpoints every 20 chunks.
 
 Run from the project root:
@@ -16,9 +16,9 @@ RESUME = True
 
 
 def main() -> None:
-    # Step 1: Load `.env` settings (`LLM_PROVIDER`, `GEMINI_API_KEY` or `OLLAMA_MODEL`).
+    # Step 1: Load `.env` settings (`GEMINI_API_KEY`, `GEMINI_MODEL`).
     config = BookPipelineConfig()
-    print(f"Using LLM provider: {config.llm_provider}")
+    print(f"Using Gemini model: {config.gemini_model}")
 
     # Step 2: Load the already-created book chunks from ChromaDB.
     print(f"Loading chunks from ChromaDB at {config.chroma_dir}...")

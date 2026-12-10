@@ -1,6 +1,6 @@
 """Environment-driven configuration for medical book chunking and KG generation."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import os
 from pathlib import Path
 
@@ -11,7 +11,7 @@ load_dotenv()
 
 @dataclass(frozen=True)
 class BookPipelineConfig:
-    """Configurable paths, chunking parameters, and LLM provider settings."""
+    """Configurable paths, chunking parameters, and Gemini model settings."""
 
     books_dir: Path = Path("downloads/medical_books")
     markdown_dir: Path = Path("artifacts/medical_books_md")
@@ -25,19 +25,7 @@ class BookPipelineConfig:
         ("##", "h2"),
         ("###", "h3"),
     )
-    llm_provider: str = field(
-        default_factory=lambda: os.getenv("LLM_PROVIDER", "gemini").strip().lower()
-    )
-    gemini_model: str = field(
-        default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
-    )
-    gemini_api_key: str = field(
-        default_factory=lambda: os.getenv("GEMINI_API_KEY", "")
-    )
-    ollama_base_url: str = field(
-        default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    )
-    ollama_model: str = field(
-        default_factory=lambda: os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
-    )
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     checkpoint_every: int = 20
+    batch_max_chars: int = 24_000

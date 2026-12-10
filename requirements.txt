@@ -1,6 +1,6 @@
+
 chromadb==1.5.9
 google-genai
-httpx
 langchain-text-splitters
 networkx
 pandas==3.1.2

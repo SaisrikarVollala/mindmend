@@ -1,8 +1,7 @@
-"""Configuration dataclasses and default Reddit corpus mappings."""
+"""Configuration models and default Reddit corpus mappings."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
 
 
 @dataclass(frozen=True)
@@ -20,30 +19,37 @@ class ChunkingConfig:
 
     chunk_max_tokens: int = 180
     chunk_overlap_tokens: int = 28
-    top_n_answers_parent: int = 5
-    top_n_answers_chunks: int = 5
+    top_n_answers_parent: int = 3
+    top_n_answers_chunks: int = 3
+    min_post_score: int = 5
     min_body_chars: int = 20
     batch_size: int = 128
     parents_collection: str = "reddit_parents"
     children_collection: str = "reddit_children"
 
 
-@dataclass(frozen=True)
 class RetrievalConfig:
-    """Parameters controlling child search and parent-thread scoring."""
+    """Parameters controlling child search, parent scoring, and MMR diversity."""
 
-    candidate_multiplier: int = 3
-    parents_collection: str = "reddit_parents"
-    children_collection: str = "reddit_children"
-    # Slight boost for title matches and slight discount for answer matches
-    # prevents off-topic comments from outranking direct title/body hits.
-    chunk_type_weights: Mapping[str, float] = field(
-        default_factory=lambda: {
+    def __init__(
+        self,
+        candidate_multiplier: int = 5,
+        use_mmr: bool = True,
+        mmr_lambda: float = 0.7,
+        parents_collection: str = "reddit_parents",
+        children_collection: str = "reddit_children",
+        chunk_type_weights: dict[str, float] | None = None,
+    ) -> None:
+        self.candidate_multiplier = candidate_multiplier
+        self.use_mmr = use_mmr
+        self.mmr_lambda = mmr_lambda
+        self.parents_collection = parents_collection
+        self.children_collection = children_collection
+        self.chunk_type_weights: dict[str, float] = chunk_type_weights or {
             "title": 1.05,
             "body": 1.00,
             "answer": 0.90,
         }
-    )
 
 
 def default_corpus_sources(csv_dir: Path) -> list[CorpusSource]:
