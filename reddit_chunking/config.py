@@ -1,4 +1,4 @@
-"""Configuration models and default Reddit corpus mappings."""
+"""Configuration models and dynamic Reddit corpus discovery."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,13 +53,8 @@ class RetrievalConfig:
 
 
 def default_corpus_sources(csv_dir: Path) -> list[CorpusSource]:
-    """Return the standard Reddit CSV sources under ``csv_dir``."""
+    """Return the 4 Reddit CSV sources under ``csv_dir``."""
     return [
-        CorpusSource(
-            disease="adhd",
-            submissions_csv=csv_dir / "adhdindia_submissions.csv",
-            comments_csv=csv_dir / "adhdindia_comments.csv",
-        ),
         CorpusSource(
             disease="adhd",
             submissions_csv=csv_dir / "ADHD_submissions.csv",
@@ -78,6 +73,6 @@ def default_corpus_sources(csv_dir: Path) -> list[CorpusSource]:
         CorpusSource(
             disease="schizophrenia",
             submissions_csv=csv_dir / "schizophrenia_submissions.csv",
-            comments_csv=None,
+            comments_csv=csv_dir / "schizophrenia_comments.csv",
         ),
     ]

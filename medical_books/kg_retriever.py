@@ -1,14 +1,17 @@
-"""Knowledge Graph retriever using semantic node matching and n-hop traversal."""
+"""Knowledge Graph retriever using cached semantic node vectors and n-hop traversal."""
 
 from dataclasses import dataclass
 import json
 from pathlib import Path
+import re
 
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 import networkx as nx
 import numpy as np
 
 from medical_books.config import BookPipelineConfig
+
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
 @dataclass(frozen=True)
@@ -33,13 +36,14 @@ class KGRetrievalResult:
 
 
 class KnowledgeGraphRetriever:
-    """Queries the saved NetworkX Knowledge Graph via semantic node similarity."""
+    """Queries the saved NetworkX Knowledge Graph via cached semantic node vectors."""
 
     def __init__(
         self,
         kg_path: Path | None = None,
         config: BookPipelineConfig | None = None,
         min_similarity: float = 0.40,
+        node_vectors_path: Path | None = None,
     ) -> None:
         self.config = config or BookPipelineConfig()
         self.min_similarity = min_similarity
@@ -49,54 +53,88 @@ class KnowledgeGraphRetriever:
 
         self._embed_fn = DefaultEmbeddingFunction()
         self._node_keys: list[str] = list(self.graph.nodes())
+        self._vectors_path = node_vectors_path or target_path.with_name("node_embeddings.npz")
+        self._node_matrix = self._load_or_build_node_vectors()
+
+    def _load_or_build_node_vectors(self) -> np.ndarray:
+        """Load cached KG node embeddings from disk, or build and save them once."""
+        if not self._node_keys:
+            return np.empty((0, 0), dtype=np.float32)
+
+        if self._vectors_path.exists():
+            cached = np.load(self._vectors_path, allow_pickle=False)
+            cached_keys = cached["node_keys"].tolist()
+            if cached_keys == self._node_keys:
+                return np.asarray(cached["embeddings"], dtype=np.float32)
+
         node_labels = [
             str(self.graph.nodes[k].get("label", k)) for k in self._node_keys
         ]
-        if node_labels:
-            raw_vecs = np.asarray(self._embed_fn(node_labels), dtype=np.float32)
-            norms = np.linalg.norm(raw_vecs, axis=1, keepdims=True)
-            norms[norms == 0] = 1.0
-            self._node_matrix = raw_vecs / norms
-        else:
-            self._node_matrix = np.empty((0, 0), dtype=np.float32)
+        raw_vecs = np.asarray(self._embed_fn(node_labels), dtype=np.float32)
+        norms = np.linalg.norm(raw_vecs, axis=1, keepdims=True)
+        norms[norms == 0] = 1.0
+        matrix = raw_vecs / norms
 
-    def match_nodes(self, query: str, max_matches: int = 5) -> list[str]:
-        """Find the most semantically similar graph nodes to ``query``."""
+        self._vectors_path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(
+            self._vectors_path,
+            node_keys=np.asarray(self._node_keys),
+            embeddings=matrix,
+        )
+        return matrix
+
+    def match_nodes(self, query: str, max_matches: int = 6) -> list[str]:
+        """Find the most semantically similar graph nodes across each sentence of ``query``."""
         if not self._node_keys:
             return []
 
-        q_vec = np.asarray(self._embed_fn([query])[0], dtype=np.float32)
-        q_norm = float(np.linalg.norm(q_vec))
-        if q_norm == 0.0:
-            return []
-        q_vec = q_vec / q_norm
+        parts = [s.strip() for s in _SENTENCE_SPLIT_RE.split(query) if s.strip()]
+        if not parts:
+            parts = [query]
 
-        sims = self._node_matrix @ q_vec
-        top_indices = np.argsort(sims)[::-1][:max_matches]
-        return [
-            self._node_keys[int(idx)]
-            for idx in top_indices
-            if float(sims[int(idx)]) >= self.min_similarity
-        ]
+        # Embed each sentence separately so multi-topic queries (e.g., ADHD + OCD)
+        # don't average out into a single dominant topic.
+        q_vecs = np.asarray(self._embed_fn(parts), dtype=np.float32)
+        q_norms = np.linalg.norm(q_vecs, axis=1, keepdims=True)
+        q_norms[q_norms == 0] = 1.0
+        q_vecs = q_vecs / q_norms
+
+        best_per_node: dict[str, float] = {}
+        per_sentence = max(2, max_matches // len(parts) + 1)
+
+        for q_vec in q_vecs:
+            sims = self._node_matrix @ q_vec
+            top_indices = np.argsort(sims)[::-1][:per_sentence]
+            for idx in top_indices:
+                score = float(sims[int(idx)])
+                if score < self.min_similarity:
+                    continue
+                key = self._node_keys[int(idx)]
+                if key not in best_per_node or score > best_per_node[key]:
+                    best_per_node[key] = score
+
+        ranked = sorted(best_per_node, key=lambda k: best_per_node[k], reverse=True)
+        return ranked[:max_matches]
 
     def search(
         self,
         query: str,
         hops: int = 2,
-        max_triples: int = 15,
+        max_triples: int = 40,
     ) -> KGRetrievalResult:
         """Match similar entities in ``query``, traverse ``hops`` neighbors, and return citations."""
         seed_nodes = self.match_nodes(query)
         if not seed_nodes:
             return KGRetrievalResult(matched_nodes=[], triples=[], cited_chunk_ids=[])
 
-        frontier = set(seed_nodes)
+        frontier: list[str] = list(seed_nodes)
         visited_nodes = set(seed_nodes)
         triples: list[CitedTriple] = []
         seen_edges: set[tuple[str, str, str, str]] = set()
 
         for _ in range(max(1, hops)):
-            next_frontier: set[str] = set()
+            next_frontier: list[str] = []
+            seen_next: set[str] = set()
             for node in frontier:
                 edges = list(self.graph.out_edges(node, data=True)) + list(
                     self.graph.in_edges(node, data=True)
@@ -122,13 +160,16 @@ class KnowledgeGraphRetriever:
                             section_path=str(citation.get("section_path", "")),
                         )
                     )
-                    next_frontier.update((src, dst))
+                    for neighbor in (src, dst):
+                        if neighbor not in visited_nodes and neighbor not in seen_next:
+                            seen_next.add(neighbor)
+                            next_frontier.append(neighbor)
                     if len(triples) >= max_triples:
                         break
                 if len(triples) >= max_triples:
                     break
-            frontier = next_frontier - visited_nodes
-            visited_nodes |= next_frontier
+            visited_nodes |= seen_next
+            frontier = next_frontier
             if not frontier or len(triples) >= max_triples:
                 break
 

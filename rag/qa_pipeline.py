@@ -10,16 +10,12 @@ from langchain_ollama import ChatOllama
 from medical_books.config import BookPipelineConfig
 from medical_books.kg_retriever import CitedTriple, KnowledgeGraphRetriever
 from medical_books.pdf_chunker import BookChunk
+from medical_books.reranker import MedicalChunkReranker
 from medical_books.retriever import BookRetriever
 from reddit_chunking.models import SearchResult
 from reddit_chunking.retriever import ParentChildRetriever
 
-SYSTEM_PROMPT = (
-    "You are a kind, supportive helper with clinical knowledge. Speak directly to the user "
-    "using 'you' in a warm, natural, everyday tone. Give a short, practical answer grounded "
-    "only in the medical notes and peer experiences below without adding outside facts. "
-    "Only cite the medical book sections in [brackets]; do not cite Reddit."
-)
+SYSTEM_PROMPT = """You are an empathetic medical assistant that answers and summarizes user questions naturally using provided Reddit discussions and verified medical chunks.Blend patient experiences from Reddit with clinical facts from the medical chunks seamlessly, without mentioning "chunks" or "data sources."Clearly distinguis anecdotal patient stories from medical evidence, and explicitly cite any relevant diagnostic or lab tests mentioned in the medical chunks along with what they check for.Keep your tone warm, conversational, and jargon-free, and remind the user to consult a healthcare professional rather than diagnosing them directly."""
 
 _RAG_PROMPT = ChatPromptTemplate.from_messages(
     [
@@ -81,12 +77,14 @@ class MindMendRAG:
         reddit_retriever: ParentChildRetriever | None = None,
         book_retriever: BookRetriever | None = None,
         kg_retriever: KnowledgeGraphRetriever | None = None,
+        reranker: MedicalChunkReranker | None = None,
         llm: object | None = None,
     ) -> None:
         self.config = book_config or BookPipelineConfig()
         self.reddit_retriever = reddit_retriever or ParentChildRetriever(index_dir=reddit_dir)
         self.book_retriever = book_retriever or BookRetriever(config=self.config)
         self.kg_retriever = kg_retriever or KnowledgeGraphRetriever(config=self.config)
+        self.reranker = reranker or MedicalChunkReranker()
         self.llm = llm or ChatOllama(
             model=self.config.ollama_model,
             base_url=self.config.ollama_base_url,
@@ -106,10 +104,13 @@ class MindMendRAG:
         # Step 1: Retrieve diverse Reddit parent threads (MMR enabled by default).
         reddit_results = self.reddit_retriever.search(query, top_k=reddit_top_k)
 
-        # Step 2: Use 2-hop KG to discover and load relevant medical book chunks.
+        # Step 2: Use 2-hop KG to discover medical book chunks, then CrossEncoder-rerank them.
         kg_result = self.kg_retriever.search(query, hops=kg_hops)
-        book_chunks = self.book_retriever.get_chunks_by_ids(
-            kg_result.cited_chunk_ids[: max(book_top_k, 5)]
+        candidate_chunks = self.book_retriever.get_chunks_by_ids(kg_result.cited_chunk_ids)
+        book_chunks = self.reranker.rerank(
+            query=query,
+            chunks=candidate_chunks,
+            top_k=max(book_top_k, 5),
         )
 
         # Step 4: Prompt LangChain + Ollama with medical book chunks + Reddit threads only.

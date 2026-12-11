@@ -1,12 +1,11 @@
-"""Ask a question using Reddit parent chunks and 2-hop KG-cited Book chunks.
-
-Run from the project root:
-    python -m scripts.ask
-"""
 
 from rag.qa_pipeline import MindMendRAG
 
-QUERY = "I think i have attention deficincy."
+QUERY = """I often struggle to concentrate on tasks and get distracted, even when they are important.I frequently forget things and jump between activities without finishing them.
+At the same time, I keep worrying whether I have done things correctly.
+I repeatedly check completed tasks because I feel something might be wrong, even when I know I already checked.
+Why do I struggle with both maintaining focus and letting go of recurring doubts?"""
+
 REDDIT_TOP_K = 3
 BOOK_TOP_K = 3
 KG_HOPS = 2

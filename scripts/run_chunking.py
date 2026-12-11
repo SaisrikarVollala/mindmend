@@ -5,13 +5,12 @@ Run from the project root:
 """
 
 from pathlib import Path
-
 from reddit_chunking.config import ChunkingConfig, default_corpus_sources
 from reddit_chunking.pipeline import ParentChildIndexer
 
 CSV_DIR = Path("downloads/csv_files")
 OUTPUT_DIR = Path("artifacts/reddit_chromadb")
-LIMIT_PER_SOURCE: int | None = 2000  # Set None for full corpus
+LIMIT_PER_SOURCE: int | None = 10_000 
 
 
 def main() -> None:
